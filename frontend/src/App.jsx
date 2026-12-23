@@ -2,6 +2,9 @@ import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Login from './pages/login.jsx'
 import Home from './pages/home.jsx'
+import Agents from './pages/agents.jsx'
+import Integration from './pages/integrations.jsx'
+import CreateAgents from './pages/createagent.jsx'
 import { useDispatch, useSelector } from 'react-redux'
 import { setUserData } from './redux/userSlice'
 
@@ -42,6 +45,14 @@ function App() {
         
         <Route path="/login" element={userData ? <Navigate to={"/"} /> : <Login />} />
         <Route path="/" element={userData ? <Home /> : <Navigate to={"/login"} />} />
+
+        <Route path="/agents" element={userData ? <Agents /> : <Navigate to={"/login"} />} />
+
+        <Route path="/integrations" element={userData ? <Integration /> : <Navigate to={"/login"} />} />
+
+        <Route path="/agents/new" element={userData ? <CreateAgents/> : <Navigate to={"/login"} />} />
+
+        
       </Routes>
     </BrowserRouter>
   )
