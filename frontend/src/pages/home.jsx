@@ -203,6 +203,20 @@ function Home() {
                 className={`min-h-20 resize-none border-0 !bg-transparent px-2 py-1.5 text-sm text-white shadow-none placeholder:text-zinc-500 focus-visible:ring-0 ${hideScrollbar}`} />
 
                 <div className = "flex items-center justify-between gap-3 pt-2">
+                  <Button
+                  type="button"
+                  varient="ghost"
+                  aria-label="Attach image"
+                  title="Attach image"
+                  className = "size-8 rounded-lg text-zinc-300 hover:bg-white/10 hover:text-white">
+                  <ImagePlus size={17}/>
+                  </Button>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+
+                    </DropdownMenuTrigger>
+                  </DropdownMenu>
 
                 </div>
 
