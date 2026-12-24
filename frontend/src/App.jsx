@@ -8,6 +8,7 @@ import CreateAgents from './pages/createagent.jsx'
 import { useDispatch, useSelector } from 'react-redux'
 import { setUserData } from './redux/userSlice'
 
+
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
 const me = async () => {
@@ -27,8 +28,10 @@ function App() {
     const fetch=async ()=>{
       try {
         const data = await me()
+        
         dispatch(setUserData(data))
         console.log(data)
+        console.log(ai)
 
       } catch (error) {
         console.error(error)
