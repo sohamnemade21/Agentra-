@@ -24,14 +24,13 @@ const me = async () => {
 function App() {
   const dispatch = useDispatch()
 
-  useEffect(()=> {
-    const fetch=async ()=>{
+  useEffect(() => {
+    const fetch = async () => {
       try {
         const data = await me()
-        
+
         dispatch(setUserData(data))
         console.log(data)
-        console.log(ai)
 
       } catch (error) {
         console.error(error)
@@ -41,11 +40,29 @@ function App() {
     fetch()
   }, [])
 
-  const userData=useSelector(state=>state.user.userData)
+  const fetchAgents = async () => {
+    dispatch(setAgentsLoading(true))
+    try {
+      const data = await getAllAgent()
+      dispatch(setAgents(data))
+      dispatch(setAgentsLoading(false))
+      
+      console.log(data)
+    } catch (error) {
+      dispatch(setAgentsLoading(false))
+      console.log(error)
+    }
+  }
+
+  useEffect(()=>{
+    fetchAgents()
+  },[])
+
+  const userData = useSelector(state => state.user.userData)
   return (
     <BrowserRouter>
       <Routes>
-        
+
         <Route path="/login" element={userData ? <Navigate to={"/"} /> : <Login />} />
         <Route path="/" element={userData ? <Home /> : <Navigate to={"/login"} />} />
 
@@ -53,9 +70,9 @@ function App() {
 
         <Route path="/integrations" element={userData ? <Integration /> : <Navigate to={"/login"} />} />
 
-        <Route path="/agents/new" element={userData ? <CreateAgents/> : <Navigate to={"/login"} />} />
+        <Route path="/agents/new" element={userData ? <CreateAgents /> : <Navigate to={"/login"} />} />
 
-        
+
       </Routes>
     </BrowserRouter>
   )

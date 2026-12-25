@@ -1,4 +1,4 @@
-import { Bot, LogOut, Settings2, UserRound, Workflow } from "lucide-react";
+import { Bot, ImagePlus, LogOut, Settings2, UserRound, Workflow } from "lucide-react";
 import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "@/redux/userSlice";
@@ -205,7 +205,7 @@ function Home() {
                 <div className = "flex items-center justify-between gap-3 pt-2">
                   <Button
                   type="button"
-                  varient="ghost"
+                  variant="ghost"
                   aria-label="Attach image"
                   title="Attach image"
                   className = "size-8 rounded-lg text-zinc-300 hover:bg-white/10 hover:text-white">

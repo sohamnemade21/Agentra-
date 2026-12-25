@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { Workflow, ArrowLeft, Bot, Plus, Search, Trash2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDispatch } from 'react-redux'
 
 
 const darkPanel =
@@ -14,25 +15,18 @@ const whiteBtn =
   "rounded-xl border-0 bg-white text-zinc-900 hover:bg-zinc-200 hover:text-zinc-900";
 
 function agents() {
-  const [agents, setAgents] = useState([])
-  const [search, setSearch] = useState("")
-  const [loading, setLoading] = useState(false)
 
-  const fetchAgents = async () => {
-    try {
-      const data = await getAllAgent()
-      setAgents(Array.isArray(data) ? data : [])
-      setLoading(false)
-      console.log(data)
-    } catch (error) {
-      console.log(error)
-    }
-  }
+  const [search, setSearch] = useState("")
+
+  const dispatch = useDispatch
+  const { agents, agentsLoading: loading } = useSelector(state => state.agent)
+
+
 
   const handleDelete = async (id) => {
     try {
       await deleteAgent(id)
-      setAgents((prev) => prev.filter((agent) => agent._id !== id))
+      dispatch(setDelete(id))
     } catch (error) {
       console.log(error)
     }
@@ -173,7 +167,7 @@ function agents() {
           <div className='mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-5 text-center'>
 
             <div className="grid size-12 place-items-center rounded-xl bg-white text-zinc-900">
-              <Bot size={23} /> 
+              <Bot size={23} />
             </div>
 
             <h2 className="mt-4 text-base font-medium text-white">
