@@ -6,6 +6,12 @@ export const createAgent=async (req,res)=>{
         if(!name || !knowledgeBase|| !instructions|| !tools)
             return res.status(400).json({message:"Send all the details"})
 
+        const existingAgentName=await Agent.findOne({name})
+        if (existingAgentName){
+            return res.status(400).json({message:"Agent Already Exists"})
+
+        }
+
         const userId=req.user?._id
 
         const agent=await Agent.create({

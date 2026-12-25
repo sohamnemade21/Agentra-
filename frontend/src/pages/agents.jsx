@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import { Workflow, ArrowLeft, Bot, Plus, Search, Trash2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useDispatch } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
+import { setAgents, setAgentsLoading, setDelete, setSelectedAgent } from '@/redux/agentSlice'
 
 
 const darkPanel =
@@ -18,10 +19,26 @@ function agents() {
 
   const [search, setSearch] = useState("")
 
-  const dispatch = useDispatch
+  const dispatch = useDispatch()
   const { agents, agentsLoading: loading } = useSelector(state => state.agent)
 
+  const fetchAgents = async () => {
+    dispatch(setAgentsLoading(true))
+    try {
+      const data = await getAllAgent()
+      dispatch(setAgents(Array.isArray(data) ? data : []))
+      dispatch(setAgentsLoading(false))
 
+      console.log(data)
+    } catch (error) {
+      dispatch(setAgentsLoading(false))
+      console.log(error)
+    }
+  }
+
+  useEffect(() => {
+    fetchAgents()
+  }, [])
 
   const handleDelete = async (id) => {
     try {
@@ -32,11 +49,7 @@ function agents() {
     }
   }
 
-  useEffect(() => {
-    fetchAgents()
-  }, [])
-
-  const filteredAgents = agents.filter((agent) => {
+  const filteredAgents = (Array.isArray(agents) ? agents : []).filter((agent) => {
     const query = search.toLowerCase()
 
     return (
@@ -149,6 +162,7 @@ function agents() {
                     <Button
                       nativeButton={false}
                       render={<Link to="/" state={{ selectedAgentId: agent._id }} />}
+                      onClick={() => dispatch(setSelectedAgent(agent))}
                       variant="ghost"
                       size="sm"
                       className="h-8 gap-1.5 rounded-lg text-zinc-300 hover:bg-white/10 hover:text-white"
@@ -164,23 +178,25 @@ function agents() {
             </div>
           )}
 
-          <div className='mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-5 text-center'>
+          {!loading && filteredAgents.length === 0 && (
+            <div className='mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-5 text-center'>
 
-            <div className="grid size-12 place-items-center rounded-xl bg-white text-zinc-900">
-              <Bot size={23} />
+              <div className="grid size-12 place-items-center rounded-xl bg-white text-zinc-900">
+                <Bot size={23} />
+              </div>
+
+              <h2 className="mt-4 text-base font-medium text-white">
+                {search ? "No agents found" : "No agents yet"}
+              </h2>
+
+              <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
+                {search
+                  ? "Try searching with another name or keyword."
+                  : "Create your first AI agent to get started."}
+              </p>
+
             </div>
-
-            <h2 className="mt-4 text-base font-medium text-white">
-              {search ? "No agents found" : "No agents yet"}
-            </h2>
-
-            <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
-              {search
-                ? "Try searching with another name or keyword."
-                : "Create your first AI agent to get started."}
-            </p>
-
-          </div>
+          )}
 
 
 

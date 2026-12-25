@@ -7,6 +7,8 @@ import Integration from './pages/integrations.jsx'
 import CreateAgents from './pages/createagent.jsx'
 import { useDispatch, useSelector } from 'react-redux'
 import { setUserData } from './redux/userSlice'
+import { setAgents, setAgentsLoading } from './redux/agentSlice'
+import { getAllAgent } from './features/agent.js'
 
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
@@ -44,7 +46,7 @@ function App() {
     dispatch(setAgentsLoading(true))
     try {
       const data = await getAllAgent()
-      dispatch(setAgents(data))
+      dispatch(setAgents(Array.isArray(data) ? data : []))
       dispatch(setAgentsLoading(false))
       
       console.log(data)

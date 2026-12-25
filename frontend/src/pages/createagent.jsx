@@ -66,15 +66,22 @@ function createagent() {
     setLoading(true)
 
     try{
-      const data = await createAgent({
+      const result = await createAgent({
       name,knowledgeBase,instructions,tools: Tools
     })
-    console.log(data)
+    console.log(result)
+    if(result?.response?.data?.message){
+      console.log(result)
+      setError(result?.response?.data?.message)
+      setLoading(false)
+      return;
+
+    }
     setLoading(false)
     navigate ("/agents")
 
     } catch (error) {
-      setError(error?.message || "unable to create Agent")
+      console.log(error)
       setLoading(false)
 
 
