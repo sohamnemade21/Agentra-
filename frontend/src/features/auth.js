@@ -1,24 +1,29 @@
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-import api from "@/api";
+const request = async (path, options = {}) => {
+  const res = await fetch(`${API_URL}/api/auth${path}`, {
+    credentials: "include",
+    ...options,
+  });
 
-export const createAgent = async (token) => {
-    try {
-        const { data } = await api.post("/api/auth/login", { token });
+  const data = await res.json().catch(() => ({}));
 
-        return data;
-    } catch (error) {
-        console.log(error);
-    }
+  if (!res.ok) {
+    throw new Error(data.message || "Request failed");
+  }
+
+  return data;
 };
 
-export const logout = async () => {
-    try {
-        const { data } = await api.get("/api/auth/logout");
+export const login = (token) =>
+  request("/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ token }),
+  });
 
-        return data;
-    } catch (error) {
-        console.log(error);
-    }
-};
+export const logout = () => request("/logout");
 
-export const getMe = async () => 
+export const me = () => request("/me");

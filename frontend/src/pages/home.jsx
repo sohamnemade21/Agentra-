@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "@/redux/userSlice";
 import { setSelectedAgent } from "@/redux/agentSlice";
-import { chat } from "@/features/chat";
+import { agentChat, chat } from "@/features/chat";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -11,9 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -83,6 +81,17 @@ function Home() {
 
     if (!selectedAgent) {
       const res = await chat(userMessage)
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: typeof res === "string" ? res : res?.aiResponse || res?.message || "something went wrong"
+        }
+      ])
+      return;
+    } else {
+      const res = await agentChat(userMessage, selectedAgent.name)
 
       setMessages((prev) => [
         ...prev,
@@ -291,7 +300,6 @@ return (
 
               <div className="flex items-center gap-2">
                 <Button
-                onClick={(e)=>handleSubmit}
                   type="submit"
                   size="icon"
                   aria-label="send message"

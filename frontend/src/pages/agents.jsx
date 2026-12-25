@@ -15,7 +15,7 @@ const darkPanel =
 const whiteBtn =
   "rounded-xl border-0 bg-white text-zinc-900 hover:bg-zinc-200 hover:text-zinc-900";
 
-function agents() {
+function Agents() {
 
   const [search, setSearch] = useState("")
 
@@ -212,4 +212,4 @@ function agents() {
   )
 }
 
-export default agents
+export default Agents

@@ -16,8 +16,9 @@ const server = new McpServer({
 });
 
 const tavilySearch = new TavilySearch({
-    maxResults: 5,
+    maxResults: 3,
     topic: "general",
+    tavilyApiKey: process.env.TAVILY_API_KEY
 });
 
 server.registerTool(
@@ -31,18 +32,22 @@ server.registerTool(
     async ({ query }) => {
         try {
             const result = await tavilySearch.invoke({ query });
+            const items = Array.isArray(result?.results) ? result.results : [];
+            const summary = items.length > 0
+                ? items.map((item, i) => `${i + 1}. ${item.title}\nURL: ${item.url}\n${String(item.content || "").slice(0, 400)}`).join("\n\n")
+                : JSON.stringify(result).slice(0, 1500);
 
             return {
                 content: [
                     {
                         type: "text",
-                        text: JSON.stringify(result),
+                        text: summary,
                     }
                 ]
             };
 
         } catch (error) {
-            console.log(error)
+            console.error("web_search error:", error);
             return {
                 content: [
                     {

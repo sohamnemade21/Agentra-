@@ -41,7 +41,7 @@ const fieldCls =
   "rounded-xl border-white/10 bg-white/[0.04] text-sm text-white backdrop-blur-xl placeholder:text-zinc-500 focus-visible:border-white/25 focus-visible:ring-0";
 
 
-function createagent() {
+function CreateAgent() {
 
   const [name, setName] = useState("")
   const [instructions, setInstructions] = useState("")
@@ -65,26 +65,20 @@ function createagent() {
     e.preventDefault()
     setLoading(true)
 
-    try{
+    try {
       const result = await createAgent({
-      name,knowledgeBase,instructions,tools: Tools
-    })
-    console.log(result)
-    if(result?.response?.data?.message){
+        name,
+        knowledgeBase,
+        instructions,
+        tools: Tools,
+      })
       console.log(result)
-      setError(result?.response?.data?.message)
       setLoading(false)
-      return;
-
-    }
-    setLoading(false)
-    navigate ("/agents")
-
+      navigate("/agents")
     } catch (error) {
       console.log(error)
+      setError(error?.message || "Unable to create agent")
       setLoading(false)
-
-
     }
     
 
@@ -112,7 +106,7 @@ function createagent() {
 
           <Link
             to="/"
-            className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.5] px-3 py-2 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white"
+            className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white"
           >
             <ArrowLeft size={14} />
             <span>Back to Chat </span>
@@ -313,4 +307,4 @@ function createagent() {
   )
 }
 
-export default createagent
+export default CreateAgent
