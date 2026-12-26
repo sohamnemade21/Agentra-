@@ -24,6 +24,21 @@ const findTool = (tools, names) => {
     return tools.find((tool) => names?.includes(tool.name));
 };
 
+const limitMessageContext = (message, maxChars = 4000) => {
+    if (typeof message.content !== "string") {
+        return message;
+    }
+
+    if (message.content.length <= maxChars) {
+        return message;
+    }
+
+    return {
+        ...message,
+        content: message.content.slice(0, maxChars) + "\n[content truncated]",
+    };
+};
+
 export const createAgentGraph = async (agent, userId) => {
     const mcpTools = await getMcpTools();
     console.log(mcpTools.map((tool) => tool.name));
@@ -105,20 +120,27 @@ Response style:
     const getRecentMessages = (messages, limit = 6) => {
         const sliced = messages.slice(-limit);
         let start = 0;
-        while (start < sliced.length && sliced[start]._getType?.() === "tool") {
+
+        while (
+            start < sliced.length &&
+            sliced[start]._getType?.() === "tool"
+        ) {
             start++;
         }
+
         return sliced.slice(start);
     };
 
     const chatNode = async (state) => {
-        const rescentMessages = getRecentMessages(state.messages, 6);
+        const recentMessages = getRecentMessages(state.messages, 6).map(
+            (message) => limitMessageContext(message)
+        );
 
         const response = await llmWithTools.invoke([
             new SystemMessage(
                 `${systemPrompt}${agentContext}\nCurrent date and time: ${currentDateTime}`
             ),
-            ...rescentMessages,
+            ...recentMessages,
         ]);
 
         return {
