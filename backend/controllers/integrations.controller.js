@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import { google } from "googleapis";
 import { googleOAuthClient, scopes } from "../config/googleOAuth";
 import Integration from "../model/integration.model";
+import { encrypt } from "../config/encrypt-decrypt";
 
 export const connectGoogle = (req, res) => {
     try {
@@ -104,13 +105,21 @@ export const googleCallback = async (req, res) => {
                 : scopes;
 
             if (tokens.access_token) {
-                connection.tokens.accessToken = tokens.access_token;
+                connection.tokens.accessToken = encrypt(tokens.access_tokens)
             }
 
             if (tokens.refresh_token) {
-                connection.tokens.refreshToken = tokens.refresh_token;
+                connection.tokens.refreshToken = encrypt(tokens.refresh_token)
             }
+            if (tokens.expirey_date)
+                connection.tokens.expiresAt = new Date(tokens.expiry_date)
         }
+        connection.status = "connected"
+        connection.connectedAt = new Date()
+        await connection.save()
+
+        return res.redirect(`${process.env.FRONTEND_URL}/integrations?
+            google = connected`)
 
         connection.tokens = {
             accessToken: tokens.access_token || connection.tokens?.accessToken,
@@ -135,6 +144,43 @@ export const googleCallback = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: `Google callback error: ${error.message}`,
+        });
+    }
+};
+const INSTAGRAM_APP_ID = process.env.INSTAGRAM_APP_ID;
+const INSTAGRAM_APP_SECRET = process.env.INSTAGRAM_APP_SECRET;
+const INSTAGRAM_CONFIG_ID = process.env.INSTAGRAM_CONFIG_ID;
+const INSTAGRAM_REDIRECT_URI = process.env.INSTAGRAM_REDIRECT_URI;
+const INSTAGRAM_GRAPH_VERSION = process.env.INSTAGRAM_GRAPH_VERSION || "v23.0";
+
+export const connectInstagram = (req, res) => {
+    try {
+        const userId = req.user._id;
+
+        const state = jwt.sign(
+            {
+                userId,
+                purpose: "google-oauth",
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: "10m" }
+        );
+
+        const url = googleOAuthClient.generateAuthUrl({
+            access_type: "offline",
+            scope: scopes,
+            state,
+        });
+
+        return res.status(200).json({
+            success: true,
+            url,
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: `Connect Google error: ${error.message}`,
         });
     }
 };
