@@ -7,6 +7,7 @@ import authRouter from "./routes/auth.routes.js";
 import agentRouter from "./routes/agent.routes.js";
 import chatRouter from "./routes/chat.routes.js";
 import { getMcpTools } from "./mcp/langgraph-mcp.js";
+import integrationRouter from "./routes/integration.routes.js";
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ app.use(cookieParser())
 app.use("/api/auth", authRouter)
 app.use("/api/agent", agentRouter)
 app.use("/api/chat", chatRouter)
+app.use("/api/integrations", integrationRouter)
 
 getMcpTools()
 

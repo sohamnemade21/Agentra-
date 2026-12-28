@@ -1,8 +1,9 @@
 import jwt from "jsonwebtoken";
+import axios from "axios";
 import { google } from "googleapis";
-import { googleOAuthClient, scopes } from "../config/googleOAuth";
-import Integration from "../model/integration.model";
-import { encrypt } from "../config/encrypt-decrypt";
+import { googleOAuthClient, scopes } from "../config/googleOAuth.js";
+import Integration from "../model/integration.model.js";
+import { encrypt } from "../config/encrypt-decrypt.js";
 
 export const connectGoogle = (req, res) => {
     try {
@@ -21,7 +22,7 @@ export const connectGoogle = (req, res) => {
             access_type: "offline",
             scope: scopes,
             state,
-            prompt: "concent"
+            prompt: "consent"
         });
 
         return res.status(200).json({
@@ -106,21 +107,20 @@ export const googleCallback = async (req, res) => {
                 : scopes;
 
             if (tokens.access_token) {
-                connection.tokens.accessToken = encrypt(tokens.access_tokens)
+                connection.tokens.accessToken = encrypt(tokens.access_token)
             }
 
             if (tokens.refresh_token) {
                 connection.tokens.refreshToken = encrypt(tokens.refresh_token)
             }
-            if (tokens.expirey_date)
+            if (tokens.expiry_date)
                 connection.tokens.expiresAt = new Date(tokens.expiry_date)
         }
         connection.status = "connected"
         connection.connectedAt = new Date()
         await connection.save()
 
-        return res.redirect(`${process.env.FRONTEND_URL}/integrations?
-            google = connected`)
+        return res.redirect(`${process.env.FRONTEND_URL}/integrations?google=connected`)
 
         connection.tokens = {
             accessToken: tokens.access_token || connection.tokens?.accessToken,
@@ -210,11 +210,11 @@ export const instagramCallback = async (req, res) => {
             return res.status(400).json({ message: "Instagram Authorization failed" })
         }
         const decoded = jwt.verify(state, process.env.JWT_SECRET)
-        if (decoded.purpose !== "instagram-oauth" || decoded.userId) {
+        if (decoded.purpose !== "instagram-oauth" || !decoded.userId) {
             return res.status(400).json({ message: "invalid oauth state" })
         }
 
-        const tokenResponse = axios.get(`https://graph.facebook.com/${INSTAGRAM_GRAPH_VERSION}/oauth/access_token?`, {
+        const tokenResponse = await axios.get(`https://graph.facebook.com/${INSTAGRAM_GRAPH_VERSION}/oauth/access_token`, {
             params: {
                 client_id: INSTAGRAM_APP_ID,
                 client_secret: INSTAGRAM_APP_SECRET,
@@ -223,31 +223,31 @@ export const instagramCallback = async (req, res) => {
             },
             timeout: 15000
         })
-        console.log("token response", tokenResponse)
+        console.log("token response", tokenResponse.data)
 
         const userAccessToken = tokenResponse.data.access_token
 
         const assignedAccounts = await axios.get(`https://graph.facebook.com/${INSTAGRAM_GRAPH_VERSION}/me/assigned_instagram_accounts`, {
             params: {
-                fields: "id, username",
-                accessToken: userAccessToken
+                fields: "id,username",
+                access_token: userAccessToken
             },
             timeout: 15000
 
         })
         const instagramAccounts = assignedAccounts.data.data
 
-        if (!instagramAccounts || instagramAccounts == 0) {
+        if (!instagramAccounts || instagramAccounts.length === 0) {
             console.error("No assigned Instagram account found for this user.");
             return res.redirect(`${process.env.FRONTEND_URL}/?instagram=error_no_account`)
         }
 
-        const dynamicAccountId = instagramAccounts[0]
+        const dynamicAccountId = instagramAccounts[0].id
 
-        const profile = await axios.get(
+        const { data: profile } = await axios.get(
             `https://graph.facebook.com/${INSTAGRAM_GRAPH_VERSION}/${dynamicAccountId}`, {
             params: {
-                fields: "id, username,name",
+                fields: "id,username,name",
                 access_token: userAccessToken
 
             },
@@ -274,7 +274,7 @@ export const instagramCallback = async (req, res) => {
                 ...new Set([
                     ...(connection.services || []),
                     "instagram"
-                    
+
                 ])
             ];
 
@@ -285,27 +285,98 @@ export const instagramCallback = async (req, res) => {
             };
 
             connection.scopes = INSTAGRAM_SCOPES
-                
 
-            if (tokens.access_token) {
+
+            if (userAccessToken) {
                 connection.tokens.accessToken = encrypt(userAccessToken)
-            }
-
-            if (tokens.refresh_token) {
                 connection.tokens.refreshToken = null
             }
-            if (tokens.expirey_date)
-                connection.tokens.expiresAt = new Date(tokens.expiry_date)
         }
         connection.status = "connected"
         connection.connectedAt = new Date()
         await connection.save()
 
-return res.redirect(`${process.env.FRONTEND_URL}/integrations?google=connected`)
+        return res.redirect(`${process.env.FRONTEND_URL}/integrations?instagram=connected`)
 
 
     } catch (error) {
-        return res.status(500).json ({message:`google callback error ${error}`})
+        return res.status(500).json({ message: `instagram callback error ${error}` })
+
+    }
+}
+
+export const getIntegrations = async (req, res) => {
+    try {
+        const userId = req.user._id
+        const integrations = await Integration.find({ userId, status: "connected" }).select("-tokens")
+        const googleConnection = integrations.find((item) => item.provider === "google")
+        const instagramConnection = integrations.find((item) => item.provider === "instagram")
+
+        return res.status(200).json({
+            success: true,
+            integrations: {
+                gmail: {
+                    connected: googleConnection?.services?.includes("gmail") || false,
+                    email: googleConnection?.account?.email || null
+                },
+                google_calendar: {
+                    connected: googleConnection?.services?.includes("google_calendar") || false,
+                    email: googleConnection?.account?.email || null
+                },
+                instagram: {
+                    connected: instagramConnection?.services?.includes("instagram") || false,
+                    username: instagramConnection?.account?.username || null
+                }
+            }
+        })
+    } catch (error) {
+        return res.status(500).json({ message: `get integrations error ${error}` })
+
+    }
+}
+
+export const disconnectGoogle = async (req,res) => {
+    try{
+        const userId = req.user._id
+        const connection = await Integration.findOne({
+            userId,
+            provider:"google"
+        })
+
+        if(!connection){
+            return res.status(400).json({message:"google connection no found"})
+        }
+        await Integration.deleteOne({
+            userId,
+            _id:connection._id
+        })
+        return res.status(200).json({message:"Google Disconnected Successfully"})
+        
+    } catch (error) {
+   return res.status(500).json({message:`Google Disconnection Failed ${error}`})     
+
+    }
+}
+
+export const disconnectInstagram = async (req,res) => {
+    try{
+        const userId = req.user._id
+        const connection = await Integration.findOne({
+            userId,
+            provider:"instagram"
+        })
+
+        if(!connection){
+            return res.status(400).json({message:"Instagram connection no found"})
+        }
+        await Integration.deleteOne({
+            userId,
+            _id:connection._id
+        })
+        return res.status(200).json({message:"Instagram Disconnected Successfully"})
+        
+    } catch (error) {
+   return res.status(500).json({message:`Instagram Disconnection Failed ${error}`})     
 
     }
 }
