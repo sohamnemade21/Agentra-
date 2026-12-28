@@ -17,7 +17,7 @@ const integrationSchema = new mongoose.Schema({
         {
             type: String,
 
-            enum: ["gmail", "google_calender", "instagram"]
+            enum: ["gmail", "google_calendar", "instagram"]
         }
     ],
     providerAccountId: {
@@ -78,7 +78,7 @@ const integrationSchema = new mongoose.Schema({
         default:{},
     }
 
-}, { Timestamps: true })
+}, { timestamps: true })
 
 const Integration = mongoose.model("Integration",integrationSchema)
 export default Integration

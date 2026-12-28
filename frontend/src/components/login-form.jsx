@@ -79,7 +79,8 @@ export function LoginForm({
     setLoading(true)
     try {
       const result = await signInWithEmailAndPassword(auth, email, password)
-      await sendTokenToBackend(result.user)
+      const data = await sendTokenToBackend(result.user)
+      dispatch(setUserData(data))
     } catch (err) {
       setError(err.message || "Unable to sign in. Please try again.")
     } finally {

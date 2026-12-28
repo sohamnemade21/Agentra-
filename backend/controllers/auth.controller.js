@@ -19,9 +19,9 @@ export const login=async (req,res)=>{
             {firebaseUid:decoded.uid},
             {
                 $set:{
-                    name:decoded.name,
+                    name: decoded.name || decoded.email?.split("@")[0] || "User",
                     email:decoded.email,
-                    profilePicture:decoded.picture
+                    profilePicture:decoded.picture || ""
                 },
                 $setOnInsert:{
                     firebaseUid:decoded.uid,

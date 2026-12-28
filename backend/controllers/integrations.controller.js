@@ -257,7 +257,7 @@ export const instagramCallback = async (req, res) => {
         const filter = {
             userId: decoded.userId,
             provider: "instagram",
-            providerAccountId: profile.id,
+            providerAccountId: profile.data.id,
         };
 
         let connection = await Integration.findOne(filter)
