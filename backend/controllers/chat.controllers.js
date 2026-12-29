@@ -57,7 +57,7 @@ export const agentChat = async (req, res) => {
                 messages: [new HumanMessage(message)],
             },
             {
-                configurable: { thread_id: threadId }, recursionLimit:5
+                configurable: { thread_id: threadId }, recursionLimit: 15
             }
         );
 
