@@ -117,7 +117,7 @@ Never ask for authentication tokens, API keys, passwords, or user IDs.
 The application will request explicit approval before sending the email.`,
                 schema: z.object({
                     to: z.string().email().describe("recipient email address"),
-                    subject: z.string().trim().min(1).max(200).describe("email"),
+                    subject: z.string().trim().min(1).max(200).describe("email subject"),
                     body: z.string().trim().min(1).max(2000).describe("email body"),
                 }),
                 func: async ({ to, subject, body }) => {
