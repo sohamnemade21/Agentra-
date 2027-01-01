@@ -4,10 +4,11 @@ import { StateGraph, MessagesAnnotation } from "@langchain/langgraph";
 import { ToolNode } from "@langchain/langgraph/prebuilt";
 import { MongoClient } from "mongodb";
 import { MongoDBSaver } from "@langchain/langgraph-checkpoint-mongodb";
-import { SystemMessage } from "@langchain/core/messages";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { getMcpTools } from "../mcp/langgraph-mcp.js";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import jwt from "jsonwebtoken";
 
 const llm = new ChatGroq({
@@ -36,7 +37,46 @@ const makeAuthToken = (userId) => {
     })
 }
 
-const limitMessageContext = (message, maxChars = 4000) => {
+const generateCaption = async (imageUrl) => {
+    try {
+        const imageResponse = await fetch(imageUrl);
+        if (!imageResponse.ok) {
+            throw new Error(`Failed to fetch image. Status: ${imageResponse.status}`);
+        }
+
+        const arrayBuffer = await imageResponse.arrayBuffer();
+        const base64image = Buffer.from(arrayBuffer).toString("base64");
+        const contentType = imageResponse.headers.get("content-type");
+
+        const imageAnalyzer = new ChatGoogleGenerativeAI({
+            model: "gemini-4-hydrogen",
+            temperature: 0,
+            maxRetries: 2,
+        });
+
+        const message = new HumanMessage({
+            content: [
+                {
+                    type: "text",
+                    text: `Analyze this image and generate a catchy social media caption with relevant hashtags. STRICT RULE: Do not include any greetings, introductory text, explanations, or conversational filler (like 'Sure, here is...' or 'Here is a caption'). Output ONLY the caption and hashtags.`,
+                },
+                {
+                    type: "image_url",
+                    image_url: `data:${contentType};base64,${base64image}`,
+                },
+            ],
+        });
+
+        const response = await imageAnalyzer.invoke([message]);
+        return response.content.trim();
+    } catch (error) {
+        console.log(error);
+        return error;
+    }
+};
+
+
+const limitMessageContext = (message, maxChars = 2000) => {
     if (typeof message.content !== "string") {
         return message;
     }
@@ -67,6 +107,21 @@ export const createAgentGraph = async (agent, userId) => {
     const createEventMCPTool = findTool(mcpTools, [
         "create_calendar_event",
         "agentra_create_calendar_event",
+    ]);
+
+    const listEmailsMCPTool = findTool(mcpTools, [
+        "list_emails",
+        "agentra_list_emails",
+    ]);
+
+    const listCalendarEventsMCPTool = findTool(mcpTools, [
+        "list_calendar_event",
+        "agentra_list_calendar_event",
+    ]);
+
+    const publishOnInstagramMCPTool = findTool(mcpTools, [
+        "publish_instagram_post",
+        "agentra_publish_instagram_post",
     ]);
 
     const finalTools = [];
@@ -163,14 +218,139 @@ The application will request explicit user approval before creating the event.
                     endDateTime: z.string().datetime({ offset: true }).describe("Event end in ISO 8601 with timezone offset "),
                     timeZone: z.string().trim().min(1).default("Asia/Kolkata").describe("timezone"),
                 }),
-                func: async ({ summary,description,startDateTime,endDateTime,timeZone }) => {
+                func: async ({ summary, description, startDateTime, endDateTime, timeZone }) => {
                     try {
                         const authToken = makeAuthToken(userId);
-                        const result = await createEventMCPTool.invoke({ authToken,summary,description,startDateTime,endDateTime,timeZone });
+                        const result = await createEventMCPTool.invoke({ authToken, summary, description, startDateTime, endDateTime, timeZone });
                         console.log(result);
                         return result;
                     } catch (error) {
                         console.error("MCP create_calendar_event error:", error);
+                        throw error;
+                    }
+                },
+            })
+        );
+    }
+
+    if (listEmailsMCPTool) {
+        finalTools.push(
+            new DynamicStructuredTool({
+                name: "list_emails",
+                description: `
+Retrieve emails from the authenticated user's connected Gmail account.
+
+Fetch emails based on the user's request, supporting relevant filters such as:
+- Sender or recipient email address.
+- Email subject or keywords.
+- Read or unread status.
+- Gmail labels.
+- Recent emails or a specified time range.
+
+Return relevant email details, including sender, recipient, subject, date, snippet, and message content when available.
+
+Infer suitable search criteria from the user's natural-language request. Ask for clarification only when essential search details are missing.
+
+Never ask for authentication tokens, API keys, passwords, or user IDs.
+
+Only access emails belonging to the authenticated user's connected Gmail account.
+`,
+                schema: z.object({
+                    query: z.string().trim().max(500).default("in:inbox"),
+                    maxResults: z.number().int().min(1).max(25).default(10),
+                }),
+                func: async ({ query, maxResults }) => {
+                    try {
+                        const authToken = makeAuthToken(userId);
+                        const result = await listEmailsMCPTool.invoke({ authToken, query, maxResults });
+                        console.log(result);
+                        return result;
+                    } catch (error) {
+                        console.error("MCP search error:", error);
+                        throw error;
+                    }
+                },
+            })
+        );
+    }
+
+    if (listCalendarEventsMCPTool) {
+        finalTools.push(
+            new DynamicStructuredTool({
+                name: "list_calendar_events",
+                description: `
+Retrieve events from the authenticated user's connected Google Calendar.
+
+Fetch calendar events based on the user's request, including:
+- Events scheduled for today, tomorrow, or a specified date.
+- Upcoming events within a specified date range.
+- Events matching a particular title or keyword.
+- Event start and end times.
+- Event descriptions and locations, when available.
+
+Resolve relative dates using the current date and the Asia/Kolkata timezone.
+
+Infer suitable date ranges and search criteria from the user's request. Ask for clarification only when essential details cannot be determined.
+
+Return relevant event details, including event title, date, start time, end time, description, and location when available.
+
+Never ask for authentication tokens, API keys, passwords, or user IDs.
+
+Only access events from the authenticated user's connected Google Calendar.
+`,
+                schema: z.object({
+                    timeMin: z.string().datetime({ offset: true }),
+                    timeMax: z.string().datetime({ offset: true }),
+                    maxResults: z.number().int().min(1).max(50).default(10),
+                }),
+                func: async ({ timeMin, timeMax, maxResults }) => {
+                    try {
+                        const authToken = makeAuthToken(userId);
+                        const result = await listCalendarEventsMCPTool.invoke({ authToken, timeMin, timeMax, maxResults });
+                        console.log(result);
+                        return result;
+                    } catch (error) {
+                        console.error("MCP search error:", error);
+                        throw error;
+                    }
+                },
+            })
+        );
+    }
+
+    if (publishOnInstagramMCPTool) {
+        finalTools.push(
+            new DynamicStructuredTool({
+                name: "publish_instagram_post",
+                description: `
+Publish an image or video post to the authenticated user's connected Instagram Business or Creator account.
+
+Generate an engaging, catchy, and contextually relevant caption based on the provided image, video, or post content. Include relevant hashtags to improve discoverability and reach.
+
+Before publishing, ensure that the media format, caption length, and content meet Instagram's publishing requirements. Use the authenticated user's connected Instagram account.
+
+If essential information such as media URL or post content is missing, request it before proceeding. Never claim that a post was published unless the Instagram API confirms successful publication.
+`,
+                schema: z.object({
+                    imageUrl: z.string().url().refine(
+                        (url) => url.startsWith("https://"),
+                        "Image URL must start with https://"
+                    ).describe("Public HTTPS image URL from Cloudinary"),
+                    caption: z.string().trim().max(2200).optional().describe("optional Instagram caption"),
+                }),
+                func: async ({ imageUrl, caption }) => {
+                    try {
+                        const authToken = makeAuthToken(userId);
+                        const finalCaption = caption || await generateCaption(imageUrl);
+                        const result = await publishOnInstagramMCPTool.invoke({
+                            authToken,
+                            imageUrl,
+                            caption: finalCaption,
+                        });
+                        console.log(result);
+                        return result;
+                    } catch (error) {
+                        console.error("MCP publish_instagram_post error:", error);
                         throw error;
                     }
                 },
@@ -217,9 +397,9 @@ Response style:
         : "";
 
     const approvalTools = new Set([
-        
+
         "create_calendar_event",
-        
+
     ]);
 
     const getRecentMessages = (messages, limit = 6) => {

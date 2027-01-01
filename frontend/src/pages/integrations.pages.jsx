@@ -40,7 +40,7 @@ const integrationList = [
     provider: "google",
   },
   {
-    id: "googleCalendar",
+    id: "google_calendar",
     name: "Google Calendar",
     description: "Manage calendar events using your AI agent.",
     icon: FaRegCalendarCheck,
@@ -68,7 +68,7 @@ function Integrations() {
     setSuccess("");
 
     try {
-      if (id === "gmail" || id === "googleCalendar") {
+      if (id === "gmail" || id === "google_calendar") {
         const data = await connectGoogle();
 
         if (!data?.success || !data?.url) {
@@ -109,7 +109,7 @@ function Integrations() {
     }
 
     try {
-      if (id === "gmail" || id === "googleCalendar") {
+      if (id === "gmail" || id === "google_calendar") {
         await disconnectGoogle();
       }
 

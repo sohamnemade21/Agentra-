@@ -4,11 +4,14 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
+import { success, z } from "zod";
 import { TavilySearch } from "@langchain/tavily";
 import jwt from "jsonwebtoken";
 import { google } from "googleapis";
 import Integration from "../model/integration.model.js";
+
+import axios from "axios"
+
 import connectDb from "../config/db.js";
 import { decrypt } from "../config/encrypt-decrypt.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +31,15 @@ const verifyAuthToken = (token) => {
     return payload.sub
 
 }
+
+const getHeaders = (headers = [], name) => {
+    headers.find((h) => h.name.toLowerCase() === name.toLowerCase())
+    return headers?.value || ""
+
+}
+
+
+
 const getGoogleOauthClient = async (userId, requiredService) => {
     await connectDb()
     const integration = await Integration.findOne({
@@ -190,35 +202,35 @@ server.registerTool(
 
         })
     },
-    async ({ authToken, summary,description,startDateTime,endDateTime,timeZone }) => {
+    async ({ authToken, summary, description, startDateTime, endDateTime, timeZone }) => {
         try {
             const userId = verifyAuthToken(authToken)
             const OAuthClient = await getGoogleOauthClient(userId, "google_calendar")
             const start = new Date(startDateTime);
             const end = new Date(endDateTime);
 
-            if(end<=start){
+            if (end <= start) {
                 return {
-                    content:[
+                    content: [
                         {
-                            type:"text",
-                            text:"The event end time must be later than its start time. ",
+                            type: "text",
+                            text: "The event end time must be later than its start time. ",
                         },
                     ]
-                
+
                 }
 
             }
 
-            if(start<=new Date())return {
-                    content:[
-                        {
-                            type:"text",
-                            text:"The event start time must be in the future.",
-                        },
-                    ]
-                
-                }
+            if (start <= new Date()) return {
+                content: [
+                    {
+                        type: "text",
+                        text: "The event start time must be in the future.",
+                    },
+                ]
+
+            }
 
 
             const calendar = google.calendar({
@@ -227,17 +239,17 @@ server.registerTool(
             })
 
             const response = await calendar.events.insert({
-                calendarId:"primary",
+                calendarId: "primary",
                 requestBody: {
                     summary,
-                    ...(description?{description}:{}),
-                    start:{dateTime:start.toISOString(),timeZone},
-                    end:{dateTime:end.toISOString(),timeZone}
-                    
+                    ...(description ? { description } : {}),
+                    start: { dateTime: start.toISOString(), timeZone },
+                    end: { dateTime: end.toISOString(), timeZone }
+
                 }
             })
 
-            
+
 
             return {
                 content: [
@@ -247,11 +259,11 @@ server.registerTool(
                             success: true,
                             message: "calendar event created successfully",
                             event: {
-                                id:response.data.id,
-                                summary:response.data.summary,
-                                start:response.data.start,
-                                end:response.data.end,
-                                htmlLink:response.data.htmlLink
+                                id: response.data.id,
+                                summary: response.data.summary,
+                                start: response.data.start,
+                                end: response.data.end,
+                                htmlLink: response.data.htmlLink
                             }
                         }),
                     }
@@ -273,6 +285,280 @@ server.registerTool(
     }
 );
 
+
+const getHeader = (headers = [], name) =>
+    headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || "";
+
+server.registerTool(
+    "list_emails",
+    {
+        description: "List or search emails from authenticated user's Gmail Account.",
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            query: z.string().trim().max(500).default("in:inbox"),
+            maxResults: z.number().int().min(1).max(25).default(10),
+        })
+    },
+    async ({ authToken, query, maxResults }) => {
+        try {
+            const userId = verifyAuthToken(authToken)
+            const OAuthClient = await getGoogleOauthClient(userId, "gmail")
+            const gmail = google.gmail({
+                version: "v1",
+                auth: OAuthClient
+            })
+
+            const listResponse = await gmail.users.messages.list({
+                userId: "me",
+                q: query,
+                maxResults
+            })
+
+            const messagesRef = listResponse.data.messages || []
+
+            const emails = await Promise.all(
+                messagesRef.map(async (ref) => {
+                    const response = await gmail.users.messages.get({
+                        id: ref.id,
+                        userId: "me",
+                        format: "metadata",
+                        metadataHeaders: ["From", "To", "Subject", "Date"]
+                    })
+                    const message = response?.data
+                    const headers = message?.payload?.headers || []
+
+                    return {
+                        id: message.id,
+                        threadId: message.threadId,
+                        From: getHeader(headers, "From"),
+                        to: getHeader(headers, "To"),
+                        subject: getHeader(headers, "Subject") || "(No subject)",
+                        date: getHeader(headers, "Date"),
+                        snippet: message.snippet || "",
+                        unread: (message.labelIds || []).includes("UNREAD"),
+
+                    }
+                })
+
+            )
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            query,
+                            count: emails.length,
+                            nextPageToken: listResponse.data.nextPageToken || null,
+                            emails
+                        }),
+                    }
+                ]
+            }
+
+        } catch (error) {
+            console.error(error);
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: `List email failed: ${error?.message || error}`,
+                    }
+                ],
+                isError: true
+            };
+        }
+    }
+);
+
+server.registerTool(
+    "list_calendar_event",
+    {
+        description: "Retrieve events from authenticated user's primary Google Calendar.",
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            timeMin: z.string().datetime({ offset: true }),
+            timeMax: z.string().datetime({ offset: true }),
+            maxResults: z.number().int().min(1).max(50).default(10),
+
+        })
+    },
+    async ({ authToken, timeMax, timeMin, maxResults }) => {
+        try {
+            const userId = verifyAuthToken(authToken)
+            const OAuthClient = await getGoogleOauthClient(userId, "google_calendar")
+            const start = new Date(timeMin);
+            const end = new Date(timeMax);
+
+            if (end <= start) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: "The event end time must be later than its start time. ",
+                        },
+                    ]
+
+                }
+
+            }
+
+
+
+            const calendar = google.calendar({
+                version: "v3",
+                auth: OAuthClient
+            })
+
+            const response = await calendar.events.list({
+                calendarId: "primary",
+                timeMin: start.toISOString(),
+                timeMax: end.toISOString(),
+                maxResults,
+                singleEvents: true,
+                orderBy: "startTime"
+            })
+
+            const events = (response.data.items || []).map((event) => ({
+                id: event.id,
+                summary: event.summary || "No event titles.",
+                description: event.description,
+                start: event.start?.dateTime || event.start?.date || null,
+                end: event.end?.dateTime || event.end?.date || null,
+                htmlLink: event.htmlLink || null,
+                status: event.status
+            }))
+
+
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            count: events.length,
+                            events
+
+
+                        }),
+                    }
+                ]
+            }
+
+        } catch (error) {
+            console.error(error);
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: " event failed",
+                    }
+                ],
+                isError: true
+            };
+        }
+    }
+);
+
+server.registerTool(
+    "publish_instagram_post",
+    {
+        description: "Publish an image to authenticated user's connected Instagram account.",
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            imageUrl: z.string().url().refine((url) => url.startsWith("https://")),
+            caption: z.string().trim().max(2200).optional(),
+        })
+    },
+    async ({ authToken, imageUrl, caption }) => {
+        try {
+            const userId = verifyAuthToken(authToken);
+            await connectDb();
+
+            const integration = await Integration.findOne({
+                userId,
+                provider: "instagram",
+                services: "instagram",
+                status: "connected"
+            }).select("+tokens.accessToken providerAccountId account.username tokens.expiresAt");
+
+            if (!integration?.tokens?.accessToken || !integration?.providerAccountId) {
+                throw new Error(
+                    `Instagram is not connected or its access token is unavailable.`
+                );
+            }
+
+            const access_token = decrypt(integration.tokens.accessToken);
+            const graphVersion = process.env.INSTAGRAM_GRAPH_VERSION || "v23.0";
+            const graphUrl = `https://graph.facebook.com/${graphVersion}`;
+
+            const response = await axios.post(`${graphUrl}/${integration.providerAccountId}/media`, null, {
+                params: { image_url: imageUrl, caption, access_token }
+            });
+
+            console.error("insta response", response.data);
+
+            const creationId = response.data?.id;
+
+            let isReady = false;
+
+            for (let attempt = 0; attempt < 10; attempt++) {
+                const statusResponse = await axios.get(`${graphUrl}/${creationId}`, {
+                    params: { fields: "status_code", access_token }
+                });
+
+                if (statusResponse.data?.status_code === "FINISHED") {
+                    isReady = true;
+                    break;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+
+            if (!isReady) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: "Instagram media processing timeout.",
+                        },
+                    ],
+                    isError: true,
+                };
+            }
+
+            const publishResponse = await axios.post(`${graphUrl}/${integration.providerAccountId}/media_publish`, null, {
+                params: { creation_id: creationId, access_token }
+            });
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            mediaId: publishResponse.data?.id,
+                            caption
+                        }),
+                    },
+                ]
+            };
+
+        } catch (error) {
+            console.error(error);
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: `instagram publishing failed ${error}`,
+                    }
+                ],
+                isError: true
+            };
+        }
+    }
+);
 
 
 const main = async () => {
