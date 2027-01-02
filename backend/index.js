@@ -23,6 +23,10 @@ app.use(cors({
 
 app.use(cookieParser())
 
+app.get("/api/health", (req, res) => {
+    res.status(200).json({ status: "ok" });
+});
+
 app.use("/api/auth", authRouter)
 app.use("/api/agent", agentRouter)
 app.use("/api/chat", chatRouter)

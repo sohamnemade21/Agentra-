@@ -6,13 +6,13 @@ export const createAgent=async (req,res)=>{
         if(!name || !knowledgeBase|| !instructions|| !tools)
             return res.status(400).json({message:"Send all the details"})
 
-        const existingAgentName=await Agent.findOne({name})
+        const userId=req.user?._id
+
+        const existingAgentName=await Agent.findOne({name, userId})
         if (existingAgentName){
             return res.status(400).json({message:"Agent Already Exists"})
 
         }
-
-        const userId=req.user?._id
 
         const agent=await Agent.create({
             name,knowledgeBase,instructions,tools,userId
@@ -43,7 +43,10 @@ export const getAgentById=async (req,res)=>{
     try {
         const userId=req.user?._id
         const agentId=req.params.id
-        const agent=await Agent.findById(agentId)
+        const agent=await Agent.findOne({ _id: agentId, userId })
+        if (!agent) {
+            return res.status(404).json({ message: "Agent not found" })
+        }
 
         
         
@@ -59,8 +62,12 @@ export const getAgentById=async (req,res)=>{
 export const deleteAgent=async (req,res)=>{
     try {
         
+        const userId=req.user?._id
         const agentId=req.params.id
-        const agent=await Agent.findByIdAndDelete(agentId)
+        const agent=await Agent.findOneAndDelete({ _id: agentId, userId })
+        if (!agent) {
+            return res.status(404).json({ message: "Agent not found" })
+        }
 
         
         

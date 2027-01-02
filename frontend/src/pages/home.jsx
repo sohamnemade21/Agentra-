@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Check, ChevronDown, ImagePlus, LogOut, Plus, Settings2, UserRound, Workflow } from "lucide-react";
+import { ArrowUp, Bot, Check, ChevronDown, ImagePlus, LogOut, Plus, Settings2, UserRound, Workflow, X } from "lucide-react";
 import React, { useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "@/redux/userSlice";
@@ -130,28 +130,60 @@ function Home() {
       return image
 
     } catch (error) {
+      console.error(error)
       setImageUploading(false)
+      throw error
     }
 
   }
 
+  const clearSelectedImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview)
+    setSelectedImage(null)
+    setImagePreview("")
+    setUploadedImage(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!message.trim()) return
+    if (!message.trim() && !selectedImage) return
 
-    const userMessage = message
+    const userMessage = message.trim()
     setMessage("")
+
+    let finalMessage = userMessage
+    if (selectedImage) {
+      try {
+        const uploaded = await uploadToCloudinary()
+        if (uploaded?.secure_url) {
+          finalMessage = userMessage
+            ? `${userMessage}\n\nImage URL: ${uploaded.secure_url}`
+            : `Image URL: ${uploaded.secure_url}`
+        }
+        clearSelectedImage()
+      } catch (err) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: err?.message || "Image upload failed."
+          }
+        ])
+        return;
+      }
+    }
 
     setMessages((prev) => [
       ...prev,
       {
         role: "user",
-        content: userMessage
+        content: finalMessage
       }
     ])
 
     if (!selectedAgent) {
-      const res = await chat(userMessage)
+      const res = await chat(finalMessage)
 
       setMessages((prev) => [
         ...prev,
@@ -162,7 +194,7 @@ function Home() {
       ])
       return;
     } else {
-      const res = await agentChat(userMessage, selectedAgent.name)
+      const res = await agentChat(finalMessage, selectedAgent.name)
 
       setMessages((prev) => [
         ...prev,
@@ -310,6 +342,24 @@ function Home() {
           <div className='z-20 w-full shrink-0 px-3 pb-3 pt-2 sm:px-5 sm:pb-4'>
             <form onSubmit={handleSubmit} className={`mx-auto w-full max-w-2xl rounded-2xl p-3 transition-colors focus-within:border-white/25 ${darkPanel}`}>
 
+              {imagePreview && (
+                <div className="relative mb-2 inline-block">
+                  <img
+                    src={imagePreview}
+                    alt="Selected preview"
+                    className="h-16 w-16 rounded-xl border border-white/10 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={clearSelectedImage}
+                    aria-label="Remove image"
+                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-zinc-900 text-zinc-200 border border-white/20 hover:bg-red-500 hover:text-white"
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              )}
+
               <Textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -375,6 +425,7 @@ function Home() {
                   <Button
                     type="submit"
                     size="icon"
+                    disabled={imageUploading}
                     aria-label="send message"
                     className={`size-8 shrink-0 ${whiteBtn} disabled:bg-white/10
                   disabled:text-zinc-500 `}>
